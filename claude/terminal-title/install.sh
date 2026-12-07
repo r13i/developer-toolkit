@@ -16,14 +16,15 @@ ln -sf "$here/set-title.sh" "$hooks_dir/set-title.sh"
 ln -sf "$here/title-hook.sh" "$hooks_dir/title-hook.sh"
 
 [ -f "$settings" ] || echo '{}' > "$settings"
-cp "$settings" "$settings.bak"
+# Keep the first backup: a later run would otherwise save already-changed settings.
+[ -f "$settings.bak" ] || cp "$settings" "$settings.bak"
 
 # Drop earlier entries of this hook (any version), then add the current one.
 tmp=$(mktemp)
 jq --arg cmd "$hook_cmd" '
   .hooks.UserPromptSubmit = (
     [(.hooks.UserPromptSubmit // [])[]
-      | .hooks |= map(select((.command // "") | test("title-hook\\.sh|herdr-title\\.sh") | not))
+      | .hooks = ((.hooks // []) | map(select((.command // "") | test("title-hook\\.sh|herdr-title\\.sh") | not)))
       | select(.hooks | length > 0)]
     + [{hooks: [{type: "command", command: $cmd, timeout: 5}]}]
   )' "$settings" > "$tmp"

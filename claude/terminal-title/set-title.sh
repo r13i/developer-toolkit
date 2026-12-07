@@ -12,6 +12,8 @@ set -u
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/claude-title"
 
 # One key per terminal: the Herdr workspace, the iTerm2 session, or the tty.
+# Empty when none is known (Claude's shells often have no tty: "??"), so two
+# sessions never share one saved title.
 terminal_key() {
   if [ "${HERDR_ENV:-}" = "1" ] && [ -n "${HERDR_WORKSPACE_ID:-}" ]; then
     echo "herdr-$HERDR_WORKSPACE_ID"
@@ -20,7 +22,7 @@ terminal_key() {
   else
     local t
     t=$(ps -o tty= -p "$PPID" 2>/dev/null | tr -d ' ')
-    echo "tty-${t:-unknown}"
+    case "$t" in ""|"?"*) ;; *) echo "tty-$t" ;; esac
   fi
 }
 
@@ -29,7 +31,10 @@ get_title() {
     herdr workspace get "$HERDR_WORKSPACE_ID" 2>/dev/null | jq -r '.result.workspace.label // empty'
     return
   fi
-  cat "$state_dir/$(terminal_key)" 2>/dev/null
+  local key
+  key=$(terminal_key)
+  [ -n "$key" ] && cat "$state_dir/$key" 2>/dev/null
+  return 0
 }
 
 # iTerm2 fallback when /dev/tty is not available (Claude's tool shell has none).
@@ -75,7 +80,9 @@ set_title() {
     return 1
   fi
 
-  mkdir -p "$state_dir" && printf '%s\n' "$title" > "$state_dir/$(terminal_key)"
+  local key
+  key=$(terminal_key)
+  [ -z "$key" ] || { mkdir -p "$state_dir" && printf '%s\n' "$title" > "$state_dir/$key"; }
   echo "title: $title"
 }
 
