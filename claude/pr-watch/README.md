@@ -14,6 +14,7 @@ pr-watch hail-hq/hail#650 r13i/hail-website#637
 | `READY` | Tell the owner it can be merged |
 | `NEW COMMIT` | Someone pushed: re-check review status |
 | `CLOSED` | Clean up, keep the branch |
+| `ERROR` | Fix the PR reference or `gh auth`; the PR is no longer watched |
 
 - Polls every 300 s (`-i <seconds>` to change). Each poll is one `gh pr view` per open PR: about 12 API calls per PR per hour, far under GitHub's 5,000/hour limit. No cost.
 - Exits when every PR is merged or closed.

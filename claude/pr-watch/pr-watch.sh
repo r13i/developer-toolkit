@@ -34,7 +34,13 @@ while [ ${#open[@]} -gt 0 ]; do
   still=()
   for pr in "${open[@]}"; do
     now=$(state_of "$pr") || now=""
-    if [ -z "$now" ]; then still+=("$pr"); continue; fi
+    if [ -z "$now" ]; then
+      # A first poll that fails means a wrong reference or no access: say so and stop watching it.
+      # A later failure is likely a network blip: keep watching.
+      if [ -z "$(last_of "$pr")" ]; then echo "$pr ERROR: gh cannot read this PR (check the reference and gh auth)"
+      else still+=("$pr"); fi
+      continue
+    fi
     prev=$(last_of "$pr")
     if [ "$now" != "$prev" ]; then
       read -r state mergeable ci sha <<<"$now"
@@ -45,7 +51,7 @@ while [ ${#open[@]} -gt 0 ]; do
         *)
           [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ] && echo "$pr CONFLICT: rebase on the default branch"
           [ "$ci" = ci-failed ] && [ "$old_ci" != ci-failed ] && echo "$pr CI FAILED at $sha"
-          [ "$ci" = ci-passed ] && [ "$old_ci" != ci-passed ] && [ "$mergeable" = MERGEABLE ] && echo "$pr READY: CI passed, no conflict at $sha"
+          [ "$ci" = ci-passed ] && [ "$mergeable" = MERGEABLE ] && { [ "$old_ci" != ci-passed ] || [ "$old_mergeable" != MERGEABLE ]; } && echo "$pr READY: CI passed, no conflict at $sha"
           [ -n "$prev" ] && [ "$sha" != "$old_sha" ] && echo "$pr NEW COMMIT $sha"
           ;;
       esac
