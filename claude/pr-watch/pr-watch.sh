@@ -62,4 +62,4 @@ while [ ${#open[@]} -gt 0 ]; do
   open=("${still[@]+"${still[@]}"}")
   [ ${#open[@]} -gt 0 ] && sleep "$interval"
 done
-echo "pr-watch: every watched PR is merged or closed"
+echo "pr-watch: nothing left to watch"
