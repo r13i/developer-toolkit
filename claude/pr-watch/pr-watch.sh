@@ -9,7 +9,7 @@
 set -uo pipefail
 
 interval=300
-if [ "${1:-}" = "-i" ]; then interval="$2"; shift 2; fi
+if [ "${1:-}" = "-i" ]; then interval="${2:?usage: pr-watch.sh [-i seconds] owner/repo#n ...}"; shift 2; fi
 [ $# -gt 0 ] || { echo "usage: pr-watch.sh [-i seconds] owner/repo#n ..." >&2; exit 2; }
 command -v gh >/dev/null || { echo "pr-watch: gh is required" >&2; exit 2; }
 
@@ -24,9 +24,9 @@ state_of() {
   local repo="${1%#*}" num="${1##*#}"
   gh pr view "$num" -R "$repo" --json state,mergeable,headRefOid,statusCheckRollup --jq '
     def ci: [.statusCheckRollup[]? | (.conclusion // .state // "")] as $c
-      | if ($c | any(. == "FAILURE" or . == "ERROR" or . == "TIMED_OUT" or . == "CANCELLED")) then "ci-failed"
-        elif ($c | any(. == "" or . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED" or . == "EXPECTED")) then "ci-running"
-        else "ci-passed" end;
+      | if ($c | any(. == "" or . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED" or . == "EXPECTED" or . == "WAITING")) then "ci-running"
+        elif ($c | all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")) then "ci-passed"
+        else "ci-failed" end;
     "\(.state) \(.mergeable) \(ci) \(.headRefOid[0:7])"' 2>/dev/null
 }
 
