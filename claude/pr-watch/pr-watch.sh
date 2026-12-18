@@ -3,14 +3,24 @@
 # merged, closed, conflict, CI failed, CI passed, or new commits.
 # Exits when every watched PR is merged or closed.
 #
-# Usage: pr-watch.sh [-i seconds] owner/repo#123 [owner/repo#456 ...]
-# Agents run it in the background (Claude Code: the Monitor tool), so each
-# printed line wakes them to act: rebase, fix CI, or clean up after a merge.
+# Usage: pr-watch.sh [-i seconds] [--once] owner/repo#123 [owner/repo#456 ...]
+# --once: exit after the first change. The first poll only sets the baseline
+# (except merged, closed, or unreadable). Agents run it as a background command
+# that wakes them once, act (rebase, fix CI, clean up after a merge), then start
+# it again. Without --once it prints every change until all PRs are merged or closed.
 set -uo pipefail
 
+usage="usage: pr-watch.sh [-i seconds] [--once] owner/repo#n ..."
 interval=300
-if [ "${1:-}" = "-i" ]; then interval="${2:?usage: pr-watch.sh [-i seconds] owner/repo#n ...}"; shift 2; fi
-[ $# -gt 0 ] || { echo "usage: pr-watch.sh [-i seconds] owner/repo#n ..." >&2; exit 2; }
+once=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -i) interval="${2:?$usage}"; shift 2 ;;
+    --once) once=1; shift ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
 command -v gh >/dev/null || { echo "pr-watch: gh is required" >&2; exit 2; }
 
 # macOS ships bash 3.2 (no associative arrays): keep the last state per PR in files.
@@ -30,6 +40,15 @@ state_of() {
     "\(.state) \(.mergeable) \(ci) \(.headRefOid[0:7])"' 2>/dev/null
 }
 
+# say: print an event. With --once, the first poll is the baseline, and the first
+# printed event ends the watch.
+first=1
+said=0
+say() {
+  if [ "$once" = 1 ] && [ "$first" = 1 ] && [ "${2:-}" != always ]; then return; fi
+  echo "$1"; said=1
+}
+
 while [ ${#open[@]} -gt 0 ]; do
   still=()
   for pr in "${open[@]}"; do
@@ -37,7 +56,7 @@ while [ ${#open[@]} -gt 0 ]; do
     if [ -z "$now" ]; then
       # A first poll that fails means a wrong reference or no access: say so and stop watching it.
       # A later failure is likely a network blip: keep watching.
-      if [ -z "$(last_of "$pr")" ]; then echo "$pr ERROR: gh cannot read this PR (check the reference and gh auth)"
+      if [ -z "$(last_of "$pr")" ]; then say "$pr ERROR: gh cannot read this PR (check the reference and gh auth)" always
       else still+=("$pr"); fi
       continue
     fi
@@ -46,13 +65,13 @@ while [ ${#open[@]} -gt 0 ]; do
       read -r state mergeable ci sha <<<"$now"
       read -r _ old_mergeable old_ci old_sha <<<"${prev:-x x x x}"
       case "$state" in
-        MERGED) echo "$pr MERGED: do the post-merge steps and clean up" ;;
-        CLOSED) echo "$pr CLOSED without merge" ;;
+        MERGED) say "$pr MERGED: do the post-merge steps and clean up" always ;;
+        CLOSED) say "$pr CLOSED without merge" always ;;
         *)
-          [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ] && echo "$pr CONFLICT: rebase on the default branch"
-          [ "$ci" = ci-failed ] && [ "$old_ci" != ci-failed ] && echo "$pr CI FAILED at $sha"
-          [ "$ci" = ci-passed ] && [ "$mergeable" = MERGEABLE ] && { [ "$old_ci" != ci-passed ] || [ "$old_mergeable" != MERGEABLE ]; } && echo "$pr READY: CI passed, no conflict at $sha"
-          [ -n "$prev" ] && [ "$sha" != "$old_sha" ] && echo "$pr NEW COMMIT $sha"
+          [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ] && say "$pr CONFLICT: rebase on the default branch"
+          [ "$ci" = ci-failed ] && [ "$old_ci" != ci-failed ] && say "$pr CI FAILED at $sha"
+          [ "$ci" = ci-passed ] && [ "$mergeable" = MERGEABLE ] && { [ "$old_ci" != ci-passed ] || [ "$old_mergeable" != MERGEABLE ]; } && say "$pr READY: CI passed, no conflict at $sha"
+          [ -n "$prev" ] && [ "$sha" != "$old_sha" ] && say "$pr NEW COMMIT $sha"
           ;;
       esac
       printf '%s' "$now" > "$state_dir/$(key "$pr")"
@@ -60,6 +79,8 @@ while [ ${#open[@]} -gt 0 ]; do
     case "$now" in MERGED*|CLOSED*) ;; *) still+=("$pr") ;; esac
   done
   open=("${still[@]+"${still[@]}"}")
+  first=0
+  [ "$once" = 1 ] && [ "$said" = 1 ] && exit 0
   [ ${#open[@]} -gt 0 ] && sleep "$interval"
 done
 echo "pr-watch: nothing left to watch"

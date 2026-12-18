@@ -3,7 +3,7 @@
 Watches pull requests and prints one line when one changes, so an agent can act without the owner asking "merged, next?".
 
 ```bash
-pr-watch hail-hq/hail#650 r13i/hail-website#637
+pr-watch --once hail-hq/hail#650 r13i/hail-website#637
 ```
 
 | Line | What the agent does |
@@ -18,7 +18,7 @@ pr-watch hail-hq/hail#650 r13i/hail-website#637
 
 - Polls every 300 s (`-i <seconds>` to change). Each poll is one `gh pr view` per open PR: about 12 API calls per PR per hour, far under GitHub's 5,000/hour limit. No cost.
 - Exits when every PR is merged or closed.
-- Claude Code: start it with the Monitor tool, so each line wakes the session. Codex: run it as a background command.
+- Agents: `pr-watch --once <PRs>` as a background command (Claude Code: Bash `run_in_background`). It exits on the first change and wakes the session once; the agent acts, then starts it again. The first poll only sets the baseline. Monitor is not used: it expires every 30 minutes and wakes the agent for nothing.
 - Runs only while that session is open. It does not survive a closed terminal.
 - Works with macOS bash 3.2.
 
