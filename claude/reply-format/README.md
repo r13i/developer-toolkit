@@ -6,7 +6,7 @@ agent rules (section 0); these hooks enforce it.
 
 | Hook | Agent | Event | What it does |
 |---|---|---|---|
-| `reply-check.py` | Claude Code, Codex | `Stop` | Blocks a reply with noise phrases, no `Close:` line, or `Close: yes` while todos or background work are open. The agent rewrites once. |
+| `reply-check.py` | Claude Code, Codex | `Stop` | Blocks a reply with noise phrases, a link line without 🔗, no `Close:` line, or `Close: yes` while todos or background work are open. The agent rewrites once. |
 | `reply-check.py --width` | Codex | `Stop` | Same, plus lines over 100 characters. |
 | `reply-wrap.py` | Claude Code | `MessageDisplay` | Wraps text at 100 columns on screen. Display only; the transcript keeps the original. |
 

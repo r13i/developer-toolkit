@@ -8,6 +8,7 @@ It blocks once per turn at most (stop_hook_active), and never on its own errors.
 Checks:
 - noise phrases the owner never wants to read (see NOISE)
 - last line is a `Close:` line
+- a line that is only a link has the 🔗 prefix
 - `Close: yes` while the session still has open todos or running background work (Claude Code)
 - lines over the width limit, outside code blocks (only with --width; Claude Code wraps the
   display with reply-wrap.py instead)
@@ -32,7 +33,9 @@ NOISE = [
 ]
 
 FENCE = re.compile(r"^\s*(```|~~~)")
-URL_ONLY = re.compile(r"^\s*(\S+://\S+|!?\s*\S+)\s*$")
+URL_ONLY = re.compile(r"^\s*(?:🔗\s*)?(\S+://\S+|!?\s*\S+)\s*$")
+# A line that is only a URL (optionally a bullet), with no 🔗 in front.
+BARE_URL = re.compile(r"^\s*(?:[-*+]\s+)?<?https?://\S+>?\s*$")
 CLOSE = re.compile(r"^\W*close:\W*(yes|no)\b", re.I)  # \W* lets "**Close:** no" match
 
 
@@ -75,6 +78,9 @@ def problems(event, check_width):
         m = re.search(pattern, body, re.I)
         if m:
             found.append(f'"{m.group(0)}": {fix}')
+    bare = [l for l in lines if BARE_URL.match(l)]
+    if bare:
+        found.append(f"{len(bare)} link line(s) without the 🔗 prefix: write `🔗 https://...`")
     last = next((l for l in reversed(text.splitlines()) if l.strip()), "")
     m = CLOSE.match(last)
     if not m:

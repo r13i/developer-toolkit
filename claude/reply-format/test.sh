@@ -10,7 +10,8 @@ check() { # name, expect (block|pass), json, [args]
 }
 msg() { python3 -c 'import json,sys; print(json.dumps({"session_id":"none","last_assistant_message":sys.argv[1],"background_tasks":[]}))' "$1"; }
 
-check "good reply" pass "$(msg $'Fix ready.\n🟢 Merge (Review 2/2):\nhttps://github.com/o/r/pull/1\nClose: no. Merge watch runs.')"
+check "good reply" pass "$(msg $'Fix ready.\n🟢 Merge (Review 2/2):\n🔗 https://github.com/o/r/pull/1\nClose: no. Merge watch runs.')"
+check "bare link line" block "$(msg $'Fix ready.\nhttps://github.com/o/r/pull/1\nClose: no. x')"
 check "no close line" block "$(msg $'Fix ready.\nMerge it.')"
 check "nothing changed" block "$(msg $'Nothing changed: PR 740 still open.\nClose: no. Watch runs.')"
 check "see above" block "$(msg $'Run the command above.\nClose: no. Key missing.')"
@@ -24,7 +25,7 @@ check "close yes with running task" block '{"last_assistant_message":"Done.\nClo
 long=$(python3 -c 'print("word "*30)')
 check "long line, no --width" pass "$(msg "$long"$'\nClose: no. x')"
 check "long line, --width" block "$(msg "$long"$'\nClose: no. x')" --width
-check "long URL alone ok" pass "$(msg "https://example.com/$(python3 -c 'print("a"*120)')"$'\nClose: no. x')" --width
+check "long URL alone ok" pass "$(msg "🔗 https://example.com/$(python3 -c 'print("a"*120)')"$'\nClose: no. x')" --width
 check "bad json passes" pass 'not json'
 
 # reply-wrap
