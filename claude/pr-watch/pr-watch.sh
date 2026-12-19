@@ -60,6 +60,16 @@ state_of() {
 # a PR with no saved state only events marked "act" (still need action) are printed.
 said=0
 fresh=1
+# ack_kind sha: "acked" when an --ack entry and the 7-char sha share a prefix (short or full sha), else "act".
+ack_kind() {
+  local a IFS=,
+  for a in $ack; do
+    [ -n "$a" ] || continue
+    case "$1" in "$a"*) echo acked; return ;; esac
+    case "$a" in "$1"*) echo acked; return ;; esac
+  done
+  echo act
+}
 say() {
   if [ "$once" = 1 ] && [ "${2:-}" = acked ]; then return; fi
   if [ "$once" = 1 ] && [ "$fresh" = 1 ] && [ "${2:-}" != act ]; then return; fi
@@ -89,10 +99,10 @@ while [ ${#open[@]} -gt 0 ]; do
         CLOSED) say "$pr CLOSED without merge" act ;;
         *)
           if [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ]; then
-            case "$ack" in *",$sha"*) say "$pr CONFLICT at $sha: rebase on the default branch" acked ;; *) say "$pr CONFLICT at $sha: rebase on the default branch" act ;; esac
+            say "$pr CONFLICT at $sha: rebase on the default branch" "$(ack_kind "$sha")"
           fi
           if [ "$ci" = ci-failed ] && [ "$old_ci" != ci-failed ]; then
-            case "$ack" in *",$sha"*) say "$pr CI FAILED at $sha" acked ;; *) say "$pr CI FAILED at $sha" act ;; esac
+            say "$pr CI FAILED at $sha" "$(ack_kind "$sha")"
           fi
           [ "$ci" = ci-passed ] && [ "$mergeable" = MERGEABLE ] && { [ "$old_ci" != ci-passed ] || [ "$old_mergeable" != MERGEABLE ]; } && say "$pr READY: CI passed, no conflict at $sha"
           [ -n "$prev" ] && [ "$sha" != "$old_sha" ] && say "$pr NEW COMMIT $sha"
