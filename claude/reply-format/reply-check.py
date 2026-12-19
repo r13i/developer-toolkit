@@ -33,7 +33,7 @@ NOISE = [
 
 FENCE = re.compile(r"^\s*(```|~~~)")
 URL_ONLY = re.compile(r"^\s*(\S+://\S+|!?\s*\S+)\s*$")
-CLOSE = re.compile(r"^\W*close:\s*(yes|no)\b", re.I)
+CLOSE = re.compile(r"^\W*close:\W*(yes|no)\b", re.I)  # \W* lets "**Close:** no" match
 
 
 def prose_lines(text):
@@ -81,13 +81,14 @@ def problems(event, check_width):
         found.append("last line must be `Close: yes` or `Close: no. <what is open or runs>`")
     elif m.group(1).lower() == "yes":
         todos = open_todos(event.get("session_id"))
-        running = [t.get("description") or t.get("type") for t in event.get("background_tasks") or []
+        running = [t.get("description") or t.get("type") or "background task" for t in event.get("background_tasks") or []
                    if str(t.get("status", "running")).lower() in ("running", "pending", "in_progress")]
         if todos or running:
             what = ", ".join((todos + running)[:3])
             found.append(f"`Close: yes` but still open or running: {what}")
     if check_width:
-        long = [l for l in lines if len(l) > WIDTH and not URL_ONLY.match(l)]
+        long = [l for l in lines if len(l) > WIDTH and not URL_ONLY.match(l)
+                and not l.lstrip().startswith("|")]  # table rows cannot wrap
         if long:
             found.append(f"{len(long)} line(s) over {WIDTH} characters: hard wrap them")
     return found
