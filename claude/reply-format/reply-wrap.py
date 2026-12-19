@@ -4,6 +4,8 @@
 Display only: the transcript and what Claude sees keep the original text.
 Skips code blocks, table rows, and lines that are a single token (a URL, a path).
 Continuation lines keep the list or quote indent. On any error the original shows.
+Claude Code sends each delta as whole lines (only the final one may end mid-line),
+so each line is measured whole.
 """
 import json
 import re

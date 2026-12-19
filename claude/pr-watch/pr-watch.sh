@@ -7,8 +7,8 @@
 # --once: exit after the first event. Agents run it as a background command that
 # wakes them once, act (rebase, fix CI, clean up after a merge), then start it again.
 # On the first poll it reports only what still needs action: merged, closed,
-# conflict, and CI failed (except at a sha passed with --ack, a failure the agent
-# already handled). An unreadable PR prints ERROR and is dropped; the rest stay watched.
+# conflict, and CI failed (except at a sha passed with --ack: a conflict or failure
+# the agent already knows about and waits on). An unreadable PR prints ERROR (after one retry).
 # Without --once it prints every change until all PRs are merged or closed.
 set -uo pipefail
 
@@ -57,10 +57,12 @@ while [ ${#open[@]} -gt 0 ]; do
   still=()
   for pr in "${open[@]}"; do
     now=$(state_of "$pr") || now=""
+    # Retry a first-poll failure once, so a network blip does not drop a valid PR.
+    if [ -z "$now" ] && [ -z "$(last_of "$pr")" ]; then sleep 10; now=$(state_of "$pr") || now=""; fi
     if [ -z "$now" ]; then
       # A first poll that fails means a wrong reference or no access: say so and stop watching it.
       # A later failure is likely a network blip: keep watching.
-      if [ -z "$(last_of "$pr")" ]; then echo "$pr ERROR: gh cannot read this PR (check the reference and gh auth)"
+      if [ -z "$(last_of "$pr")" ]; then say "$pr ERROR: gh cannot read this PR (check the reference and gh auth)" act
       else still+=("$pr"); fi
       continue
     fi
@@ -72,9 +74,11 @@ while [ ${#open[@]} -gt 0 ]; do
         MERGED) say "$pr MERGED: do the post-merge steps and clean up" act ;;
         CLOSED) say "$pr CLOSED without merge" act ;;
         *)
-          [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ] && say "$pr CONFLICT: rebase on the default branch" act
+          if [ "$mergeable" = CONFLICTING ] && [ "$old_mergeable" != CONFLICTING ]; then
+            case "$ack" in *",$sha"*) say "$pr CONFLICT at $sha: rebase on the default branch" ;; *) say "$pr CONFLICT at $sha: rebase on the default branch" act ;; esac
+          fi
           if [ "$ci" = ci-failed ] && [ "$old_ci" != ci-failed ]; then
-            case "$ack" in *",$sha,"*) say "$pr CI FAILED at $sha" ;; *) say "$pr CI FAILED at $sha" act ;; esac
+            case "$ack" in *",$sha"*) say "$pr CI FAILED at $sha" ;; *) say "$pr CI FAILED at $sha" act ;; esac
           fi
           [ "$ci" = ci-passed ] && [ "$mergeable" = MERGEABLE ] && { [ "$old_ci" != ci-passed ] || [ "$old_mergeable" != MERGEABLE ]; } && say "$pr READY: CI passed, no conflict at $sha"
           [ -n "$prev" ] && [ "$sha" != "$old_sha" ] && say "$pr NEW COMMIT $sha"

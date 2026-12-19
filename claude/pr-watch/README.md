@@ -14,11 +14,11 @@ pr-watch --once hail-hq/hail#650 r13i/hail-website#637
 | `READY` | Tell the owner it can be merged |
 | `NEW COMMIT` | Someone pushed: re-check review status |
 | `CLOSED` | Clean up, keep the branch |
-| `ERROR` | Fix the PR reference or `gh auth`; that PR is dropped, the rest stay watched |
+| `ERROR` | Fix the PR reference or `gh auth` (one retry first). With `--once` the watch exits; otherwise that PR is dropped |
 
 - Polls every 300 s (`-i <seconds>` to change). Each poll is one `gh pr view` per open PR: about 12 API calls per PR per hour, far under GitHub's 5,000/hour limit. No cost.
 - Exits when every PR is merged or closed.
-- Agents: `pr-watch --once [--ack <sha>] <PRs>` as a background command (Claude Code: Bash `run_in_background`). It exits on the first event and wakes the session once; the agent acts, then starts it again. The first poll reports only what still needs action (merged, closed, conflict, CI failed). Pass `--ack <sha>` for a CI failure already handled (for example a check known to fail on every PR), so the restart does not wake you again. Monitor is not used: it expires every 30 minutes and wakes the agent for nothing.
+- Agents: `pr-watch --once [--ack <sha>] <PRs>` as a background command (Claude Code: Bash `run_in_background`). It exits on the first event and wakes the session once; the agent acts, then starts it again. The first poll reports only what still needs action (merged, closed, conflict, CI failed). Pass `--ack <sha>` (short or full) for a CI failure or conflict at that commit you already know about (for example a check that fails on every PR, or a conflict that waits on another merge), so the restart does not wake you again. Monitor is not used: it expires every 30 minutes and wakes the agent for nothing.
 - Runs only while that session is open. It does not survive a closed terminal.
 - Works with macOS bash 3.2.
 
