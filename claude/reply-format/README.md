@@ -8,7 +8,7 @@ agent rules (section 0); these hooks enforce it.
 |---|---|---|---|
 | `reply-check.py` | Claude Code, Codex | `Stop` | Blocks a reply with noise phrases, a link line without 🔗, no `Close:` line, or `Close: yes` while todos or background work are open. The agent rewrites once. |
 | `reply-check.py --width` | Codex | `Stop` | Same, plus lines over 100 characters. |
-| `reply-wrap.py` | Claude Code | `MessageDisplay` | Wraps text at 100 columns on screen. Display only; the transcript keeps the original. |
+| `reply-wrap.py` | Claude Code | `MessageDisplay` | Wraps text at 90 columns on screen, hanging indent under list markers and prefix emoji. Display only; the transcript keeps the original. |
 
 - Blocks at most once per turn (`stop_hook_active`). Its own errors never stop the agent.
 - A block costs one short extra model turn. The long reply stays on screen above the rewrite.
