@@ -31,6 +31,12 @@ check "bad json passes" pass 'not json'
 w() { python3 -c 'import json,sys; print(json.dumps({"message_id":"t1","index":0,"final":True,"delta":sys.argv[1]}))' "$1" | python3 "$here/reply-wrap.py"; }
 out=$(w "- $long")
 python3 -c 'import json,sys; d=json.loads(sys.argv[1])["displayContent"]; ls=d.split("\n"); assert all(len(l)<=100 for l in ls), ls; assert ls[1].startswith("  w"), ls; print("ok   wrap keeps list indent")' "$out" || fail=1
+for n in $(seq 25 40); do
+  out=$(w "$(python3 -c 'import sys; print("ab "*int(sys.argv[1])+"- 10 then # tag 3. x "+"more "*30)' $n)")
+  python3 -c 'import json,re,sys; ls=json.loads(sys.argv[1])["displayContent"].split("\n")[1:]; assert not any(re.match(r"\s*([-*+]|\d+[.)]|#+|>)(\s|$)", l) for l in ls), ls' "$out" \
+    || { echo "FAIL wrap starts a Markdown block at $n"; fail=1; }
+done
+echo "ok   wrap never starts a Markdown block"
 out=$(w $'```\n'"$long"$'\n```')
 [ -z "$out" ] && echo "ok   wrap skips code" || { echo "FAIL wrap code: $out"; fail=1; }
 out=$(w "short line")

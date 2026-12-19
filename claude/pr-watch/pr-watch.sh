@@ -6,7 +6,7 @@
 # Usage: pr-watch.sh [-i seconds] [--once [--ack sha,...]] owner/repo#123 [owner/repo#456 ...]
 # --once: exit after the first event. Agents run it as a background command that
 # wakes them once, act (rebase, fix CI, clean up after a merge), then start it again.
-# On the first poll it reports only what still needs action: merged, closed,
+# For a PR it has no saved state for, it reports only what needs action: merged, closed,
 # conflict, and CI failed (except at a sha passed with --ack: a conflict or failure
 # the agent already knows about and waits on). An unreadable PR prints ERROR (after one retry).
 # Without --once it prints every change until all PRs are merged or closed.
@@ -28,8 +28,13 @@ done
 command -v gh >/dev/null || { echo "pr-watch: gh is required" >&2; exit 2; }
 
 # macOS ships bash 3.2 (no associative arrays): keep the last state per PR in files.
-state_dir=$(mktemp -d)
-trap 'rm -rf "$state_dir"' EXIT
+# With --once the state survives restarts, so a change that came while the watch
+# was down (a PR turned READY) is still reported. One session watches a given PR.
+if [ "$once" = 1 ]; then
+  state_dir="${TMPDIR:-/tmp}/pr-watch-state"; mkdir -p "$state_dir"
+else
+  state_dir=$(mktemp -d); trap 'rm -rf "$state_dir"' EXIT
+fi
 key() { printf '%s' "$1" | tr '/#' '__'; }
 last_of() { cat "$state_dir/$(key "$1")" 2>/dev/null; }
 open=("$@")
@@ -44,12 +49,12 @@ state_of() {
     "\(.state) \(.mergeable) \(ci) \(.headRefOid[0:7])"' 2>/dev/null
 }
 
-# say: print an event. With --once, the first printed event ends the watch, and on
-# the first poll only events marked "act" (still need action) are printed.
-first=1
+# say: print an event. With --once, the first printed event ends the watch, and for
+# a PR with no saved state only events marked "act" (still need action) are printed.
 said=0
+fresh=1
 say() {
-  if [ "$once" = 1 ] && [ "$first" = 1 ] && [ "${2:-}" != act ]; then return; fi
+  if [ "$once" = 1 ] && [ "$fresh" = 1 ] && [ "${2:-}" != act ]; then return; fi
   echo "$1"; said=1
 }
 
@@ -67,6 +72,7 @@ while [ ${#open[@]} -gt 0 ]; do
       continue
     fi
     prev=$(last_of "$pr")
+    fresh=0; [ -z "$prev" ] && fresh=1
     if [ "$now" != "$prev" ]; then
       read -r state mergeable ci sha <<<"$now"
       read -r _ old_mergeable old_ci old_sha <<<"${prev:-x x x x}"
@@ -86,10 +92,9 @@ while [ ${#open[@]} -gt 0 ]; do
       esac
       printf '%s' "$now" > "$state_dir/$(key "$pr")"
     fi
-    case "$now" in MERGED*|CLOSED*) ;; *) still+=("$pr") ;; esac
+    case "$now" in MERGED*|CLOSED*) [ "$once" = 1 ] && rm -f "$state_dir/$(key "$pr")" ;; *) still+=("$pr") ;; esac
   done
   open=("${still[@]+"${still[@]}"}")
-  first=0
   [ "$once" = 1 ] && [ "$said" = 1 ] && exit 0
   [ ${#open[@]} -gt 0 ] && sleep "$interval"
 done

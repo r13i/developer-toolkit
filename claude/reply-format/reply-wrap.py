@@ -18,6 +18,10 @@ WIDTH = 100
 FENCE = re.compile(r"^\s*(```|~~~)")
 LEAD = re.compile(r"^(\s*(?:[-*+]|\d+[.)]|>)?\s*)")
 STATE = Path(tempfile.gettempdir()) / "claude-reply-wrap"
+# A space before a token that would start a Markdown block (list item, heading, quote)
+# if it began a line. Wrapping there would turn the rest of the line into a new block.
+BLOCK_START = re.compile(r"(?<=\S) (?=(?:[-*+]|\d+[.)]|#+|>)(?:\s|$))")
+GLUE = "\x00"
 
 
 def wrap_line(line):
@@ -25,8 +29,10 @@ def wrap_line(line):
         return [line]
     lead = LEAD.match(line).group(1)
     indent = " " * len(lead)
-    return textwrap.wrap(line, WIDTH, initial_indent="", subsequent_indent=indent,
-                         break_long_words=False, break_on_hyphens=False) or [line]
+    glued = lead + BLOCK_START.sub(GLUE, line[len(lead):])
+    out = textwrap.wrap(glued, WIDTH, initial_indent="", subsequent_indent=indent,
+                        break_long_words=False, break_on_hyphens=False)
+    return [l.replace(GLUE, " ") for l in out] or [line]
 
 
 def wrap(text, in_code):
