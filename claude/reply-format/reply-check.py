@@ -10,6 +10,9 @@ Checks:
 - last line is a `Close:` line
 - a line that is only a link has the 🔗 prefix
 - `Close: yes` while the session still has open todos or running background work (Claude Code)
+- the owner asked "yes or no" (or "... or not?") and the first line does not start with Yes/No
+- a reply that reports work as merged, deployed or live without a smoke test for the owner
+- a wall of text: more than MAX_LINES non-empty lines outside code blocks
 - lines over the width limit, outside code blocks (only with --width; Claude Code wraps the
   display with reply-wrap.py instead)
 """
@@ -18,7 +21,18 @@ import re
 import sys
 from pathlib import Path
 
-WIDTH = 100
+WIDTH = 90
+MAX_LINES = 20  # longer content belongs on a local page (rules section "Steps, links, pages")
+
+# The owner asks for a hard yes/no this way. English only: the owner writes in English.
+YES_NO_ASK = re.compile(r"\byes or no\b|\bor not\s*\?", re.I)
+YES_NO = re.compile(r"^\W*(yes|no)\b", re.I)
+# Group 1 catches a word that makes the state negated or future ("not merged", "once merged").
+SHIPPED = re.compile(r"\b(?:(not|never|once|when|until|unless|before|after|isn't|wasn't|be)\s+(?:yet\s+)?)?"
+                     r"(merged|deployed|is live|now live|went live)\b", re.I)
+SMOKE = re.compile(r"\bsmoke[- ]test", re.I)
+NOT_OWNER = re.compile(r"\s*<(task-notification|command-|local-command|system-reminder|"
+                       r"cross-session-message|agent-message|bash-)")
 
 # Each entry: (pattern, what to do instead). Matched case-insensitively outside code blocks.
 NOISE = [
@@ -67,6 +81,37 @@ def open_todos(session_id):
     return items
 
 
+def last_user_text(path):
+    """The owner's last typed message from the transcript, or "" when it cannot be read."""
+    if not path:
+        return ""
+    try:
+        # errors="replace": a half-written UTF-8 character at the end of a transcript that is
+        # still being appended must not raise and turn off every other check.
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
+    except OSError:
+        return ""
+    for raw in reversed(lines):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        p = e.get("payload") or {}
+        if e.get("type") == "event_msg" and p.get("type") == "user_message":  # Codex rollout
+            return p.get("message") or ""
+        if e.get("type") != "user" or e.get("isSidechain") or e.get("isMeta"):
+            continue
+        c = (e.get("message") or {}).get("content")
+        if isinstance(c, list):
+            c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+        if isinstance(c, str) and c.strip():
+            # The newest prompt decides. A harness wrapper (task notification, command, another
+            # session) is not the owner asking, so an older question must not carry over.
+            # A paste (<pasted_content>) is the owner's own prompt.
+            return "" if NOT_OWNER.match(c) else c
+    return ""
+
+
 def problems(event, check_width):
     text = (event.get("last_assistant_message") or "").strip()
     if not text:
@@ -92,6 +137,17 @@ def problems(event, check_width):
         if todos or running:
             what = ", ".join((todos + running)[:3])
             found.append(f"`Close: yes` but still open or running: {what}")
+    first = next((l for l in lines if l.strip()), "")
+    if YES_NO_ASK.search(last_user_text(event.get("transcript_path"))) and not YES_NO.match(first):
+        found.append('the owner asked yes or no: the first line starts with "Yes" or "No"')
+    shipped = any(not m.group(1) for m in SHIPPED.finditer(body))
+    if shipped and not SMOKE.search(body):
+        found.append("work is merged, deployed or live: add the owner's smoke test (link, what to "
+                     "type or click, what they should see)")
+    # Link lines are required next to each open action (rules 9 to 11), so they do not count.
+    filled = [l for l in lines if l.strip() and not l.lstrip().startswith("🔗")]
+    if len(filled) > MAX_LINES:
+        found.append(f"{len(filled)} lines: cut to {MAX_LINES} or fewer, put long content on a local page")
     if check_width:
         long = [l for l in lines if len(l) > WIDTH and not URL_ONLY.match(l)
                 and not l.lstrip().startswith("|")]  # table rows cannot wrap
