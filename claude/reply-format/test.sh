@@ -34,6 +34,10 @@ printf '%s\n' '{"type":"user","message":{"content":"Is it done? Yes or no?"}}' '
 yn() { python3 -c 'import json,sys; print(json.dumps({"session_id":"none","transcript_path":sys.argv[2],"last_assistant_message":sys.argv[1],"background_tasks":[]}))' "$1" "$tr"; }
 check "yes/no asked, answered" pass "$(yn $'Yes. Search matches the agents.\nClose: no. x')"
 check "yes/no asked, not answered" block "$(yn $'Console search fix shipped in 0.67.0.\nClose: no. x')"
+printf '%s\n' '{"type":"user","message":{"content":"<pasted_content id=\"1\">Done? Yes or no?</pasted_content>"}}' > "$tr"
+check "pasted yes/no asked, not answered" block "$(yn $'Fix shipped in 0.67.0.\nClose: no. x')"
+printf '%s\n' '{"type":"user","message":{"content":"Done? Yes or no?"}}' '{"type":"user","message":{"content":"<task-notification>pr-watch exited</task-notification>"}}' > "$tr"
+check "old yes/no does not carry over" pass "$(yn $'Watch restarted.\nClose: no. x')"
 printf '%s\n' '{"type":"user","message":{"content":"status?"}}' > "$tr"
 check "no yes/no asked" pass "$(yn $'Search fix ready.\nClose: no. x')"
 printf '%s\n' '{"type":"user","message":{"content":"Is it done? Yes or no?"}}' '{"type":"user","message":{"content":"<task-notification>watch ended</task-notification>"}}' > "$tr"

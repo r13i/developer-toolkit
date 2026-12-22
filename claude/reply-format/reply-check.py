@@ -28,9 +28,11 @@ MAX_LINES = 20  # longer content belongs on a local page (rules section "Steps, 
 YES_NO_ASK = re.compile(r"\byes or no\b|\bor not\s*\?", re.I)
 YES_NO = re.compile(r"^\W*(yes|no)\b", re.I)
 # Group 1 catches a word that makes the state negated or future ("not merged", "once merged").
-SHIPPED = re.compile(r"\b(?:(not|never|once|when|until|unless|before|after|isn't|wasn't|be)\s+)?"
+SHIPPED = re.compile(r"\b(?:(not|never|once|when|until|unless|before|after|isn't|wasn't|be)\s+(?:yet\s+)?)?"
                      r"(merged|deployed|is live|now live|went live)\b", re.I)
 SMOKE = re.compile(r"\bsmoke[- ]test", re.I)
+NOT_OWNER = re.compile(r"\s*<(task-notification|command-|local-command|system-reminder|"
+                       r"cross-session-message|agent-message|bash-)")
 
 # Each entry: (pattern, what to do instead). Matched case-insensitively outside code blocks.
 NOISE = [
@@ -103,9 +105,10 @@ def last_user_text(path):
         if isinstance(c, list):
             c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
         if isinstance(c, str) and c.strip():
-            # The newest prompt decides. One that starts with "<" (a task notification, a
-            # command) is not the owner asking, so an older question must not carry over.
-            return "" if c.lstrip().startswith("<") else c
+            # The newest prompt decides. A harness wrapper (task notification, command, another
+            # session) is not the owner asking, so an older question must not carry over.
+            # A paste (<pasted_content>) is the owner's own prompt.
+            return "" if NOT_OWNER.match(c) else c
     return ""
 
 
