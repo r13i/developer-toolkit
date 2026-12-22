@@ -27,7 +27,9 @@ MAX_LINES = 20  # longer content belongs on a local page (rules section "Steps, 
 # The owner asks for a hard yes/no this way. English only: the owner writes in English.
 YES_NO_ASK = re.compile(r"\byes or no\b|\bor not\s*\?", re.I)
 YES_NO = re.compile(r"^\W*(yes|no)\b", re.I)
-SHIPPED = re.compile(r"\b(merged|deployed|is live|now live|went live)\b", re.I)
+# Group 1 catches a word that makes the state negated or future ("not merged", "once merged").
+SHIPPED = re.compile(r"\b(?:(not|never|once|when|until|unless|before|after|isn't|wasn't|be)\s+)?"
+                     r"(merged|deployed|is live|now live|went live)\b", re.I)
 SMOKE = re.compile(r"\bsmoke[- ]test", re.I)
 
 # Each entry: (pattern, what to do instead). Matched case-insensitively outside code blocks.
@@ -82,7 +84,9 @@ def last_user_text(path):
     if not path:
         return ""
     try:
-        lines = Path(path).read_text().splitlines()[-400:]
+        # errors="replace": a half-written UTF-8 character at the end of a transcript that is
+        # still being appended must not raise and turn off every other check.
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
     except OSError:
         return ""
     for raw in reversed(lines):
@@ -90,13 +94,18 @@ def last_user_text(path):
             e = json.loads(raw)
         except ValueError:
             continue
-        if e.get("type") != "user" or e.get("isSidechain"):
+        p = e.get("payload") or {}
+        if e.get("type") == "event_msg" and p.get("type") == "user_message":  # Codex rollout
+            return p.get("message") or ""
+        if e.get("type") != "user" or e.get("isSidechain") or e.get("isMeta"):
             continue
         c = (e.get("message") or {}).get("content")
         if isinstance(c, list):
             c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
-        if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"):
-            return c
+        if isinstance(c, str) and c.strip():
+            # The newest prompt decides. One that starts with "<" (a task notification, a
+            # command) is not the owner asking, so an older question must not carry over.
+            return "" if c.lstrip().startswith("<") else c
     return ""
 
 
@@ -128,10 +137,12 @@ def problems(event, check_width):
     first = next((l for l in lines if l.strip()), "")
     if YES_NO_ASK.search(last_user_text(event.get("transcript_path"))) and not YES_NO.match(first):
         found.append('the owner asked yes or no: the first line starts with "Yes" or "No"')
-    if SHIPPED.search(body) and not SMOKE.search(body):
+    shipped = any(not m.group(1) for m in SHIPPED.finditer(body))
+    if shipped and not SMOKE.search(body):
         found.append("work is merged, deployed or live: add the owner's smoke test (link, what to "
                      "type or click, what they should see)")
-    filled = [l for l in lines if l.strip()]
+    # Link lines are required next to each open action (rules 9 to 11), so they do not count.
+    filled = [l for l in lines if l.strip() and not l.lstrip().startswith("🔗")]
     if len(filled) > MAX_LINES:
         found.append(f"{len(filled)} lines: cut to {MAX_LINES} or fewer, put long content on a local page")
     if check_width:

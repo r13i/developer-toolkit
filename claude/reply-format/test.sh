@@ -36,12 +36,19 @@ check "yes/no asked, answered" pass "$(yn $'Yes. Search matches the agents.\nClo
 check "yes/no asked, not answered" block "$(yn $'Console search fix shipped in 0.67.0.\nClose: no. x')"
 printf '%s\n' '{"type":"user","message":{"content":"status?"}}' > "$tr"
 check "no yes/no asked" pass "$(yn $'Search fix ready.\nClose: no. x')"
+printf '%s\n' '{"type":"user","message":{"content":"Is it done? Yes or no?"}}' '{"type":"user","message":{"content":"<task-notification>watch ended</task-notification>"}}' > "$tr"
+check "older yes/no, notification turn" pass "$(yn $'Watch restarted.\nClose: no. x')"
+printf '%s\n' '{"type":"event_msg","payload":{"type":"user_message","message":"Works? Yes or no?"}}' > "$tr"
+check "codex yes/no asked, not answered" block "$(yn $'Search fix ready.\nClose: no. x')"
 rm -f "$tr"
 # shipped work needs the owner's smoke test
 check "merged without smoke test" block "$(msg $'Fix merged and deployed.\nClose: yes')"
+check "not merged yet" pass "$(msg $'Fix not merged yet. Review runs.\nClose: no. x')"
 check "merged with smoke test" pass "$(msg $'Yes. Fix is live.\n🟢 Smoke test: open the page, type a code.\nClose: yes')"
 # wall of text
 wall=$(python3 -c 'print("\n".join("line %d" % i for i in range(25)))')
+links=$(python3 -c 'print("\n".join("🟢 do %d\n🔗 https://x.io/%d" % (i,i) for i in range(9)))')
+check "many actions with links ok" pass "$(msg "$links"$'\nClose: no. x')"
 check "wall of text" block "$(msg "$wall"$'\nClose: no. x')"
 
 # reply-wrap
