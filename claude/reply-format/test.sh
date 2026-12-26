@@ -54,6 +54,9 @@ wall=$(python3 -c 'print("\n".join("line %d" % i for i in range(25)))')
 links=$(python3 -c 'print("\n".join("🟢 do %d\n🔗 https://x.io/%d" % (i,i) for i in range(9)))')
 check "many actions with links ok" pass "$(msg "$links"$'\nClose: no. x')"
 check "wall of text" block "$(msg "$wall"$'\nClose: no. x')"
+# each PR link adds room for its plain lines
+prs=$(python3 -c 'print("\n".join("%d. PR line\n   what was wrong\n   what it does\n🔗 https://github.com/o/r/pull/%d" % (i, i) for i in range(6)))')
+check "PR list over 20 lines" pass "$(msg "$prs"$'\nClose: no. x')"
 
 # reply-wrap
 w() { python3 -c 'import json,sys; print(json.dumps({"message_id":"t1","index":0,"final":True,"delta":sys.argv[1]}))' "$1" | python3 "$here/reply-wrap.py"; }

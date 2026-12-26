@@ -146,8 +146,12 @@ def problems(event, check_width):
                      "type or click, what they should see)")
     # Link lines are required next to each open action (rules 9 to 11), so they do not count.
     filled = [l for l in lines if l.strip() and not l.lstrip().startswith("🔗")]
-    if len(filled) > MAX_LINES:
-        found.append(f"{len(filled)} lines: cut to {MAX_LINES} or fewer, put long content on a local page")
+    # Every listed PR gets its 2 or 3 plain lines plus a screenshots line (rules 5 and
+    # Handover), so each PR link raises the cap by 4: the cap never pushes those lines out.
+    prs = len(set(re.findall(r"github\.com/[\w.-]+/[\w.-]+/pull/\d+", body)))
+    cap = MAX_LINES + 4 * prs
+    if len(filled) > cap:
+        found.append(f"{len(filled)} lines: cut to {cap} or fewer, put long content on a local page")
     if check_width:
         long = [l for l in lines if len(l) > WIDTH and not URL_ONLY.match(l)
                 and not l.lstrip().startswith("|")]  # table rows cannot wrap
